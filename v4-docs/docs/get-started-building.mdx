@@ -1,0 +1,140 @@
+---
+title: "Get Started Building with Hyperlane"
+---
+
+Build cross-chain applications in three steps. Whether you're creating token bridges, cross-chain NFTs, or interchain messaging, this guide will get you started.
+
+## Step 1: Identify Your Virtual Machine
+
+Choose the blockchain environments where you want to enable interchain functionality.
+
+<Card title="Supported Virtual Machines" icon="server">
+  Hyperlane supports multiple VM types including EVM chains (Ethereum, Polygon,
+  Arbitrum), Cosmos and Solana.
+</Card>
+
+**What you need to decide:**
+
+- Source chain (where messages originate)
+- Destination chain(s) (where messages are delivered)
+- Gas token requirements for each chain
+
+---
+
+## Step 2: Deploy Hyperlane Core Infrastructure
+
+Deploy core Hyperlane contracts, this includes core Mailbox and ISM contracts.
+
+**Before deploying, check if Hyperlane is already available on your chain:**
+
+<AccordionGroup>
+  <Accordion title="Is Hyperlane already deployed on my chains?">
+    Check the [Hyperlane
+    registry](https://github.com/hyperlane-xyz/hyperlane-registry) to learn
+    which chains have a Hyperlane deployment. If the chain you are looking to
+    connect already has Hyperlane core contracts deployed, skip to Step 3!
+  </Accordion>
+</AccordionGroup>
+
+**If you need to deploy:**
+
+- Use the Hyperlane CLI for automated deployment
+- Configure your security settings
+- Deploy the Hyperlane core contracts
+
+[Deploy Hyperlane infrastructure →](/docs/guides/chains/deploy-hyperlane)
+
+---
+
+## Step 3: Create Your Hyperlane Warp Route (HWR)
+
+Bridge your tokens using Hyperlane's messaging infrastructure.
+
+<Card
+  title="Hyperlane Warp Routes"
+  icon="route"
+  href="/docs/applications/warp-routes/overview"
+>
+  Hyperlane Warp Routes are modular cross-chain asset bridges using Hyperlane's
+  messaging infrastructure. Learn more about how they work.
+</Card>
+
+**Common HWR types:**
+
+- **ERC-20 HWR**: Bridge any ERC-20 token
+- **Native HWR**: Move native tokens (ETH, SOL, etc.)
+- **Collateral HWR**: Lock tokens on origin, mint on destination
+- **Synthetic HWR**: Create wrapped versions on destination chains
+
+**Choose your deployment guide:**
+
+<CardGroup cols={3}>
+  <Card
+    title="EVM HWR"
+    icon="code"
+    href="/docs/guides/quickstart/deploy-warp-route"
+  >
+    Deploy on Ethereum, Polygon, Arbitrum, and other EVM chains
+  </Card>
+
+{" "}
+
+<Card
+  title="Solana HWR"
+  icon="code"
+  href="/docs/guides/warp-routes/svm/svm-warp-route-guide"
+>
+  Deploy on Solana and other Sealevel VM chains
+</Card>
+
+  <Card
+    title="Cosmos Warp Route"
+    icon="code"
+    href="/docs/guides/warp-routes/cosmos/cosmos-warp-route-guide"
+  >
+    Deploy on Cosmos SDK-based chains
+  </Card>
+</CardGroup>
+
+<Note>
+  **Advanced HWRs**: Check out our [HWR
+  resources](/docs/applications/warp-routes/types) and [HWR
+  guides](/docs/guides/warp-routes) for more complex use cases.
+</Note>
+
+---
+
+## Next Steps
+
+<CardGroup cols={3}>
+  <Card title="Deploy Bridge UI" icon="window" href="/docs/guides/warp-routes/bridge-ui-guide">
+    Create a user interface for your HWR
+  </Card>
+
+<Card
+  title="Run a Validator and Relayer"
+  icon="shield-check"
+  href="/docs/guides/chains/deploy-hyperlane-with-local-agents"
+>
+  Deploy Hyperlane with local Validators and Relayers
+</Card>
+
+<Card
+  title="Security Modules"
+  icon="shield"
+  href="/docs/protocol/ISM/modular-security"
+>
+  Configure custom security for your interchain messages
+</Card>
+
+{" "}
+
+</CardGroup>
+
+## Need Help?
+
+<Note>
+  Join [GitHub
+  Discussions](https://github.com/hyperlane-xyz/hyperlane-monorepo/discussions)
+  for support!
+</Note>

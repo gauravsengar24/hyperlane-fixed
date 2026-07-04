@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema.json
+availability:
+  reasons: [deprecated]
+  status: disabled
+blockExplorers:
+  - apiUrl: https://arbitrum-nova.blockscout.com/api
+    family: blockscout
+    name: Arbitrum Nova Explorer
+    url: https://arbitrum-nova.blockscout.com
+blocks:
+  confirmations: 1
+  estimateBlockTime: 2
+  reorgPeriod: 5
+chainId: 42170
+deployer:
+  name: Abacus Works
+  url: https://www.hyperlane.xyz
+displayName: Arbitrum Nova
+domainId: 42170
+gasCurrencyCoinGeckoId: ethereum
+index:
+  from: 78794208
+name: arbitrumnova
+nativeToken:
+  decimals: 18
+  name: Ethereum
+  symbol: ETH
+protocol: ethereum
+rpcUrls:
+  - http: https://nova.arbitrum.io/rpc
+technicalStack: arbitrumnitro

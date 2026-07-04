@@ -1,0 +1,713 @@
+use contracts::interfaces::{IMailboxClientDispatcher, IMailboxClientDispatcherTrait};
+use mocks::erc4626_yield_sharing_mock::{
+    IERC4626YieldSharingDispatcher, IERC4626YieldSharingDispatcherTrait,
+};
+use mocks::mock_mailbox::{IMockMailboxDispatcher, IMockMailboxDispatcherTrait};
+use mocks::test_erc20::ITestERC20DispatcherTrait;
+use openzeppelin::token::erc20::interface::{
+    IERC20CamelOnlyDispatcher, IERC20CamelOnlyDispatcherTrait,
+};
+use snforge_std::{
+    CheatSpan, ContractClassTrait, DeclareResultTrait, cheat_caller_address, declare,
+    start_cheat_caller_address_global, stop_cheat_caller_address_global,
+};
+use starknet::ContractAddress;
+use super::super::hyp_erc20::common;
+use super::super::hyp_erc20::common::{
+    ALICE, BOB, CAROL, DANIEL, DESTINATION, E18, IHypERC20TestDispatcherTrait, ORIGIN, Setup,
+    TOTAL_SUPPLY, TRANSFER_AMT, connect_routers,
+};
+use token::components::token_router::{ITokenRouterDispatcher, ITokenRouterDispatcherTrait};
+use token::extensions::{
+    hyp_erc20_vault::{IHypErc20VaultDispatcher, IHypErc20VaultDispatcherTrait},
+    hyp_erc20_vault_collateral::{
+        IHypErc20VaultCollateralDispatcher, IHypErc20VaultCollateralDispatcherTrait,
+    },
+};
+use token::interfaces::ierc4626::{IERC4626Dispatcher, IERC4626DispatcherTrait};
+
+const PEER_DESTINATION: u32 = 13;
+const YIELD: u256 = 5 * E18;
+const YIELD_FEES: u256 = E18 / 10; // E17
+const E14: u256 = 100_000_000_000_000;
+const E10: u256 = 10_000_000_000;
+
+fn setup_vault() -> (
+    Setup,
+    IHypErc20VaultCollateralDispatcher,
+    IERC4626Dispatcher,
+    IERC4626Dispatcher,
+    IERC4626YieldSharingDispatcher,
+    IMockMailboxDispatcher,
+) {
+    let mut setup = common::setup();
+    // multi-synthetic setup
+    let default_ism = setup.implementation.interchain_security_module();
+
+    let (peer_mailbox, _) = setup
+        .mock_mailbox_contract
+        .deploy(
+            @array![
+                PEER_DESTINATION.into(),
+                default_ism.into(),
+                setup.noop_hook.contract_address.into(),
+                setup.eth_token.contract_address.into(),
+            ],
+        )
+        .unwrap();
+
+    let peer_mailbox_dispatcher = IMockMailboxDispatcher { contract_address: peer_mailbox };
+    setup.local_mailbox.add_remote_mail_box(PEER_DESTINATION, peer_mailbox);
+    setup.remote_mailbox.add_remote_mail_box(PEER_DESTINATION, peer_mailbox);
+    peer_mailbox_dispatcher.add_remote_mail_box(DESTINATION, setup.remote_mailbox.contract_address);
+    peer_mailbox_dispatcher.add_remote_mail_box(ORIGIN, setup.local_mailbox.contract_address);
+
+    let contract = declare("ERC4626YieldSharingMock").unwrap().contract_class();
+    let mut calldata: Array<felt252> = array![];
+    setup.primary_token.contract_address.serialize(ref calldata);
+    let name: ByteArray = "Regular Vault";
+    let symbol: ByteArray = "RV";
+    name.serialize(ref calldata);
+    symbol.serialize(ref calldata);
+    YIELD_FEES.serialize(ref calldata);
+
+    start_cheat_caller_address_global(DANIEL());
+    let (vault, _) = contract.deploy(@calldata).unwrap();
+    stop_cheat_caller_address_global();
+
+    let contract = declare("HypErc20VaultCollateral").unwrap().contract_class();
+    let (local_token, _) = contract
+        .deploy(
+            @array![
+                setup.local_mailbox.contract_address.into(),
+                vault.into(),
+                starknet::get_contract_address().into(),
+                setup.noop_hook.contract_address.into(),
+                default_ism.into(),
+            ],
+        )
+        .unwrap();
+
+    const NET_TOTAL_SUPPLY: u256 = 0;
+
+    let dummy_name: ByteArray = "Dummy Name";
+    let dummy_symbol: ByteArray = "DUM";
+    let contract = declare("HypErc20Vault").unwrap().contract_class();
+    let mut calldata: Array<felt252> = array![];
+    setup.primary_token.decimals().serialize(ref calldata);
+    setup.remote_mailbox.contract_address.serialize(ref calldata);
+    NET_TOTAL_SUPPLY.serialize(ref calldata);
+    dummy_name.serialize(ref calldata);
+    dummy_symbol.serialize(ref calldata);
+    setup.local_mailbox.get_local_domain().serialize(ref calldata);
+    setup.primary_token.contract_address.serialize(ref calldata);
+    starknet::get_contract_address().serialize(ref calldata);
+    setup.noop_hook.contract_address.serialize(ref calldata);
+    default_ism.serialize(ref calldata);
+
+    let (remote_token, _) = contract.deploy(@calldata).unwrap();
+
+    let mut calldata: Array<felt252> = array![];
+    setup.primary_token.decimals().serialize(ref calldata);
+    peer_mailbox.serialize(ref calldata);
+    TOTAL_SUPPLY.serialize(ref calldata);
+    dummy_name.serialize(ref calldata);
+    dummy_symbol.serialize(ref calldata);
+    setup.local_mailbox.get_local_domain().serialize(ref calldata);
+    setup.primary_token.contract_address.serialize(ref calldata);
+    starknet::get_contract_address().serialize(ref calldata);
+    setup.noop_hook.contract_address.serialize(ref calldata);
+    default_ism.serialize(ref calldata);
+    let (peer_token, _) = contract.deploy(@calldata).unwrap();
+
+    let local_rebasing_token = IHypErc20VaultCollateralDispatcher { contract_address: local_token };
+    let remote_rebasing_token = IERC4626Dispatcher { contract_address: remote_token };
+    let peer_rebasing_token = IERC4626Dispatcher { contract_address: peer_token };
+    setup.primary_token.transfer(ALICE(), 1000 * E18);
+    let domains = array![ORIGIN, DESTINATION, PEER_DESTINATION];
+    let addresses_u256 = array![
+        Into::<ContractAddress, felt252>::into(local_token).into(),
+        Into::<ContractAddress, felt252>::into(remote_token).into(),
+        Into::<ContractAddress, felt252>::into(peer_token).into(),
+    ];
+
+    connect_routers(@setup, domains.span(), addresses_u256.span());
+
+    (
+        setup,
+        local_rebasing_token,
+        remote_rebasing_token,
+        peer_rebasing_token,
+        IERC4626YieldSharingDispatcher { contract_address: vault },
+        peer_mailbox_dispatcher,
+    )
+}
+
+#[test]
+fn test_collateral_domain() {
+    let (_, local_rebasing_token, remote_rebasing_token, _, _, _) = setup_vault();
+    assert_eq!(
+        IHypErc20VaultDispatcher { contract_address: remote_rebasing_token.contract_address }
+            .get_collateral_domain(),
+        IMailboxClientDispatcher { contract_address: local_rebasing_token.contract_address }
+            .get_local_domain(),
+    );
+}
+
+#[test]
+fn test_remote_transfer_rebase_after() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    local_rebasing_token.rebase(DESTINATION, 0);
+
+    setup.remote_mailbox.process_next_inbound_message();
+
+    assert_eq!(
+        remote_rebasing_token.balance_of(BOB()),
+        TRANSFER_AMT + _discounted_yield(yield_sharing_vault),
+    );
+}
+
+#[test]
+fn test_rebase_with_transfer() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+
+    assert_approx_eq_rel(
+        remote_rebasing_token.balance_of(BOB()),
+        2 * TRANSFER_AMT + _discounted_yield(yield_sharing_vault),
+        E14,
+    );
+}
+
+#[test]
+fn test_total_supply_after_rebase() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    let initial_total_supply = remote_rebasing_token.total_supply();
+
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+    local_rebasing_token.rebase(DESTINATION, 0);
+    setup.remote_mailbox.process_next_inbound_message();
+
+    let expected_total_supply = initial_total_supply
+        + TRANSFER_AMT
+        + _discounted_yield(yield_sharing_vault);
+    let actual_total_supply = remote_rebasing_token.total_supply();
+
+    let remote_rebasing_token_camel_only = IERC20CamelOnlyDispatcher {
+        contract_address: remote_rebasing_token.contract_address,
+    };
+    let actual_totalSupply = remote_rebasing_token_camel_only.totalSupply();
+
+    assert_approx_eq_rel(actual_total_supply, expected_total_supply, E14);
+    assert_eq!(actual_totalSupply, actual_total_supply);
+}
+
+#[test]
+fn test_approval_after_rebase() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+
+    // approve before rebase
+    cheat_caller_address(
+        remote_rebasing_token.contract_address, ALICE(), CheatSpan::TargetCalls(1),
+    );
+    remote_rebasing_token.approve(yield_sharing_vault.contract_address, TRANSFER_AMT);
+    let allowance = remote_rebasing_token.allowance(ALICE(), yield_sharing_vault.contract_address);
+
+    // accrue yield to the vault and rebase
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+    local_rebasing_token.rebase(DESTINATION, 0);
+    setup.remote_mailbox.process_next_inbound_message();
+
+    // after rebase, the allowance should reflect the additional yield
+    let new_allowance = remote_rebasing_token
+        .allowance(ALICE(), yield_sharing_vault.contract_address);
+    assert_eq!(new_allowance, allowance + _discounted_yield(yield_sharing_vault));
+
+    // if you approve again, the allowance should reflect the intended amount
+    cheat_caller_address(
+        remote_rebasing_token.contract_address, ALICE(), CheatSpan::TargetCalls(1),
+    );
+    remote_rebasing_token.approve(yield_sharing_vault.contract_address, TRANSFER_AMT);
+    let updated_allowance = remote_rebasing_token
+        .allowance(ALICE(), yield_sharing_vault.contract_address);
+    assert_approx_eq_rel(allowance, updated_allowance, E10);
+}
+
+#[test]
+fn test_synthetic_transfer_with_rebase() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    start_cheat_caller_address_global(BOB());
+    remote_rebasing_token.transfer(CAROL(), TRANSFER_AMT);
+    stop_cheat_caller_address_global();
+
+    assert_approx_eq_rel(
+        remote_rebasing_token.balance_of(BOB()),
+        TRANSFER_AMT + _discounted_yield(yield_sharing_vault),
+        E14,
+    );
+    assert_approx_eq_rel(remote_rebasing_token.balance_of(CAROL()), TRANSFER_AMT, E14);
+}
+
+#[test]
+fn test_synthetic_transfer_from_with_rebase() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    start_cheat_caller_address_global(BOB());
+    remote_rebasing_token.approve(starknet::get_contract_address(), TRANSFER_AMT);
+    stop_cheat_caller_address_global();
+
+    remote_rebasing_token.transfer_from(BOB(), CAROL(), TRANSFER_AMT);
+
+    assert_approx_eq_rel(
+        remote_rebasing_token.balance_of(BOB()),
+        TRANSFER_AMT + _discounted_yield(yield_sharing_vault),
+        E14,
+    );
+    assert_approx_eq_rel(remote_rebasing_token.balance_of(CAROL()), TRANSFER_AMT, E14);
+}
+
+#[test]
+fn test_withdrawal_without_yield() {
+    let (mut setup, mut local_rebasing_token, remote_rebasing_token, _, _, _) = setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+    cheat_caller_address(remote_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            ORIGIN,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+
+    setup.local_mailbox.process_next_inbound_message();
+    assert_eq!(setup.primary_token.balance_of(BOB()), TRANSFER_AMT);
+}
+
+#[test]
+fn test_withdrawal_with_yield() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+    cheat_caller_address(remote_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            ORIGIN,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+
+    setup.local_mailbox.process_next_inbound_message();
+    // BOB gets the yield even though it didn't rebase
+    let bob_balance = setup.primary_token.balance_of(BOB());
+    let expected_balance = TRANSFER_AMT + _discounted_yield(yield_sharing_vault);
+    assert_approx_eq_rel(bob_balance, expected_balance, E14);
+    assert_lt!(bob_balance, expected_balance, "Transfer remote should round down");
+    assert_eq!(yield_sharing_vault.accumulated_fees(), YIELD / 10);
+}
+
+#[test]
+fn test_withdrawal_after_yield() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    local_rebasing_token.rebase(DESTINATION, 0);
+    setup.remote_mailbox.process_next_inbound_message();
+
+    // Use balance here since it might be off by <1bp
+    let bob_balance_remote = remote_rebasing_token.balance_of(BOB());
+    cheat_caller_address(remote_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            ORIGIN,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            bob_balance_remote,
+            0,
+            Option::None,
+            Option::None,
+        );
+    setup.local_mailbox.process_next_inbound_message();
+    let bob_balance_primary = setup.primary_token.balance_of(BOB());
+    assert_approx_eq_rel(
+        bob_balance_primary, TRANSFER_AMT + _discounted_yield(yield_sharing_vault), E14,
+    );
+    assert_eq!(yield_sharing_vault.accumulated_fees(), YIELD / 10);
+}
+
+#[test]
+fn test_withdrawal_in_flight() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    setup.primary_token.mint(CAROL(), TRANSFER_AMT);
+    cheat_caller_address(setup.primary_token.contract_address, CAROL(), CheatSpan::TargetCalls(1));
+    setup.primary_token.approve(local_rebasing_token.contract_address, TRANSFER_AMT);
+    cheat_caller_address(local_rebasing_token.contract_address, CAROL(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: local_rebasing_token.contract_address }
+        .transfer_remote(
+            DESTINATION,
+            Into::<ContractAddress, felt252>::into(CAROL()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+
+    setup.remote_mailbox.process_next_inbound_message();
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+    _accrue_yield(@setup, yield_sharing_vault.contract_address); // earning 2x yield to be split
+
+    local_rebasing_token.rebase(DESTINATION, 0);
+    cheat_caller_address(
+        remote_rebasing_token.contract_address, CAROL(), CheatSpan::TargetCalls(1),
+    );
+
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            ORIGIN,
+            Into::<ContractAddress, felt252>::into(CAROL()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+
+    setup.local_mailbox.process_next_inbound_message();
+
+    let claimable_fees = IERC4626YieldSharingDispatcher {
+        contract_address: yield_sharing_vault.contract_address,
+    }
+        .get_claimable_fees();
+    let carol_balance_primary = setup.primary_token.balance_of(CAROL());
+    assert_approx_eq_rel(carol_balance_primary, TRANSFER_AMT + YIELD - (claimable_fees / 2), E14);
+
+    // until we process the rebase, the yield is not added on the remote
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+    setup.remote_mailbox.process_next_inbound_message();
+    assert_approx_eq_rel(
+        remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT + YIELD - (claimable_fees / 2), E14,
+    );
+
+    assert_eq!(yield_sharing_vault.accumulated_fees(), YIELD / 5); // 0.1 * 2 * yield
+}
+
+#[test]
+fn test_withdrawal_after_drawdown() {
+    let (
+        mut setup, mut local_rebasing_token, remote_rebasing_token, _, mut yield_sharing_vault, _,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    // decrease collateral in vault by 10%
+    let drawdown = 5 * E18;
+    cheat_caller_address(
+        setup.primary_token.contract_address,
+        yield_sharing_vault.contract_address,
+        CheatSpan::TargetCalls(1),
+    );
+    setup.primary_token.burn(drawdown);
+
+    local_rebasing_token.rebase(DESTINATION, 0);
+    setup.remote_mailbox.process_next_inbound_message();
+
+    // Use balance here since it might be off by <1bp
+    let bob_balance_remote = remote_rebasing_token.balance_of(BOB());
+    cheat_caller_address(remote_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            ORIGIN,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            bob_balance_remote,
+            0,
+            Option::None,
+            Option::None,
+        );
+    setup.local_mailbox.process_next_inbound_message();
+    assert_approx_eq_rel(setup.primary_token.balance_of(BOB()), TRANSFER_AMT - drawdown, E14);
+}
+
+#[test]
+fn test_exchange_rate_set_only_by_collateral() {
+    let (
+        mut setup,
+        mut local_rebasing_token,
+        remote_rebasing_token,
+        peer_rebasing_token,
+        mut yield_sharing_vault,
+        mut peer_mailbox,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    local_rebasing_token.rebase(DESTINATION, 0);
+    setup.remote_mailbox.process_next_inbound_message();
+    cheat_caller_address(remote_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            PEER_DESTINATION,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+    peer_mailbox.process_next_inbound_message();
+
+    assert_eq!(
+        IHypErc20VaultDispatcher { contract_address: remote_rebasing_token.contract_address }
+            .get_exchange_rate(),
+        10_450_000_000,
+    ); // 5 * 0.9 = 4.5% yield
+    assert_eq!(
+        IHypErc20VaultDispatcher { contract_address: peer_rebasing_token.contract_address }
+            .get_exchange_rate(),
+        E10,
+    ); // asserting that transfers by the synthetic variant don't impact the exchang rate
+
+    local_rebasing_token.rebase(PEER_DESTINATION, 0);
+    peer_mailbox.process_next_inbound_message();
+
+    assert_eq!(
+        IHypErc20VaultDispatcher { contract_address: peer_rebasing_token.contract_address }
+            .get_exchange_rate(),
+        10_450_000_000,
+    ); // asserting that the exchange rate is set finally by the collateral variant
+}
+
+#[test]
+fn test_cyclic_transfers() {
+    // ALICE: local -> remote(BOB)
+    let (
+        mut setup,
+        mut local_rebasing_token,
+        remote_rebasing_token,
+        peer_rebasing_token,
+        mut yield_sharing_vault,
+        mut peer_mailbox,
+    ) =
+        setup_vault();
+    _perform_remote_transfer_without_expectation(
+        @setup, local_rebasing_token.contract_address, 0, TRANSFER_AMT,
+    );
+    assert_eq!(remote_rebasing_token.balance_of(BOB()), TRANSFER_AMT);
+
+    _accrue_yield(@setup, yield_sharing_vault.contract_address);
+
+    local_rebasing_token.rebase(DESTINATION, 0); // yield is added
+    setup.remote_mailbox.process_next_inbound_message();
+    // BOB: remote -> peer(BOB) (yield is leftover)
+    cheat_caller_address(remote_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+    ITokenRouterDispatcher { contract_address: remote_rebasing_token.contract_address }
+        .transfer_remote(
+            PEER_DESTINATION,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+    peer_mailbox.process_next_inbound_message();
+
+    local_rebasing_token.rebase(PEER_DESTINATION, 0);
+    peer_mailbox.process_next_inbound_message();
+
+    // BOB: peer -> local(CAROL)
+    cheat_caller_address(peer_rebasing_token.contract_address, BOB(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: peer_rebasing_token.contract_address }
+        .transfer_remote(
+            ORIGIN,
+            Into::<ContractAddress, felt252>::into(CAROL()).into(),
+            TRANSFER_AMT,
+            0,
+            Option::None,
+            Option::None,
+        );
+    setup.local_mailbox.process_next_inbound_message();
+
+    assert_approx_eq_rel(
+        remote_rebasing_token.balance_of(BOB()), _discounted_yield(yield_sharing_vault), E14,
+    );
+    assert_eq!(peer_rebasing_token.balance_of(BOB()), 0);
+    assert_approx_eq_rel(setup.primary_token.balance_of(CAROL()), TRANSFER_AMT, E14);
+}
+
+// skipped in solidity version as well
+//#[test]
+//fn test_transfer_with_hook_specified() {
+//    assert(true, '');
+//}
+
+// NOTE: Not applicable on Starknet
+fn test_benchmark_overhead_gas_usage() {}
+
+///////////////////////////////////////////////////////
+///             Helper functions
+///////////////////////////////////////////////////////
+
+/// ALICE: local -> remote(BOB)
+fn _perform_remote_transfer_without_expectation(
+    setup: @Setup, local_token: ContractAddress, msg_value: u256, amount: u256,
+) {
+    cheat_caller_address(
+        (*setup).primary_token.contract_address, ALICE(), CheatSpan::TargetCalls(1),
+    );
+    (*setup).primary_token.approve(local_token, TRANSFER_AMT);
+
+    cheat_caller_address(local_token, ALICE(), CheatSpan::TargetCalls(1));
+
+    ITokenRouterDispatcher { contract_address: local_token }
+        .transfer_remote(
+            DESTINATION,
+            Into::<ContractAddress, felt252>::into(BOB()).into(),
+            amount,
+            msg_value,
+            Option::None,
+            Option::None,
+        );
+
+    (*setup).remote_mailbox.process_next_inbound_message();
+}
+
+fn _accrue_yield(setup: @Setup, vault: ContractAddress) {
+    (*setup).primary_token.mint(vault, YIELD);
+}
+
+fn _discounted_yield(vault: IERC4626YieldSharingDispatcher) -> u256 {
+    YIELD - vault.get_claimable_fees()
+}
+
+/// see
+/// {https://github.com/foundry-rs/foundry/blob/e16a75b615f812db6127ea22e23c3ee65504c1f1/crates/cheatcodes/src/test/assert.rs#L533}
+fn assert_approx_eq_rel(lhs: u256, rhs: u256, max_delta: u256) {
+    if lhs == 0 {
+        if rhs == 0 {
+            return;
+        } else {
+            panic!("eq_rel_assertion error lhs {}, rhs {}, max_delta {}", lhs, rhs, max_delta);
+        }
+    }
+
+    let mut delta = if lhs > rhs {
+        lhs - rhs
+    } else {
+        rhs - lhs
+    };
+
+    delta *= E18;
+    delta /= rhs;
+
+    if delta > max_delta {
+        panic!(
+            "eq_rel_assertion error lhs {}, rhs {}, max_delta {}, real_delta {}",
+            lhs,
+            rhs,
+            max_delta,
+            delta,
+        );
+    }
+}

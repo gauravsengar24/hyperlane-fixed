@@ -1,0 +1,401 @@
+import { z } from 'zod';
+
+import {
+  Address,
+  WithAddress,
+  isAddressEvm,
+  isNullish,
+  isZeroishAddress,
+  rootLogger,
+} from '@hyperlane-xyz/utils';
+
+import {
+  ProtocolAgnositicGasOracleConfigSchema,
+  ProtocolAgnositicGasOracleConfigWithTypicalCostSchema,
+} from '../gas/oracle/types.js';
+import { ZChainName, ZHash } from '../metadata/customZodTypes.js';
+import {
+  ChainMap,
+  OwnableConfig,
+  OwnableSchema,
+  PausableSchema,
+} from '../types.js';
+
+// As found in IPostDispatchHook.sol
+export enum OnchainHookType {
+  UNUSED,
+  ROUTING,
+  AGGREGATION,
+  MERKLE_TREE,
+  INTERCHAIN_GAS_PAYMASTER,
+  FALLBACK_ROUTING,
+  ID_AUTH_ISM,
+  PAUSABLE,
+  PROTOCOL_FEE,
+  DEPRECATED,
+  RATE_LIMITED,
+  ARB_L2_TO_L1,
+  OP_L2_TO_L1,
+  MAILBOX_DEFAULT_HOOK,
+  AMOUNT_ROUTING,
+  CCTP,
+  TIMELOCK_ROUTING,
+  PREDICATE_ROUTER_WRAPPER,
+}
+
+export const HookType = {
+  /**
+   * Retained for backwards compatibility with pre-deployed hooks that don't fit
+   * a named type. Excluded from `DeployableHookType` — cannot be deployed via
+   * `HyperlaneHookDeployer`. New code should use a specific named hook type.
+   */
+  CUSTOM: 'custom',
+  MERKLE_TREE: 'merkleTreeHook',
+  INTERCHAIN_GAS_PAYMASTER: 'interchainGasPaymaster',
+  AGGREGATION: 'aggregationHook',
+  PROTOCOL_FEE: 'protocolFee',
+  OP_STACK: 'opStackHook',
+  ROUTING: 'domainRoutingHook',
+  FALLBACK_ROUTING: 'fallbackRoutingHook',
+  AMOUNT_ROUTING: 'amountRoutingHook',
+  PAUSABLE: 'pausableHook',
+  ARB_L2_TO_L1: 'arbL2ToL1Hook',
+  MAILBOX_DEFAULT: 'defaultHook',
+  CCIP: 'ccipHook',
+  /**
+   * References a pre-deployed CCTP hook by address. Excluded from
+   * `DeployableHookType` — not deployed via `HyperlaneHookDeployer`; the
+   * `EvmHookModule.deploy` path just connects to `config.address`.
+   */
+  CCTP: 'cctpHook',
+  /**
+   * Rate-limits outbound token volume on the origin chain at dispatch time.
+   * Warp-route only. Not valid for core required/default hooks.
+   */
+  RATE_LIMITED: 'rateLimitedHook',
+  UNKNOWN: 'unknownHook',
+  PREDICATE: 'predicateHook',
+} as const;
+
+export type HookType = (typeof HookType)[keyof typeof HookType];
+
+export type DeployableHookType = Exclude<
+  HookType,
+  | typeof HookType.CUSTOM
+  | typeof HookType.PREDICATE
+  | typeof HookType.UNKNOWN
+  | typeof HookType.CCTP
+>;
+
+export const HookTypeToContractNameMap: Record<DeployableHookType, string> = {
+  [HookType.MERKLE_TREE]: 'merkleTreeHook',
+  [HookType.INTERCHAIN_GAS_PAYMASTER]: 'interchainGasPaymaster',
+  [HookType.AGGREGATION]: 'staticAggregationHook',
+  [HookType.PROTOCOL_FEE]: 'protocolFee',
+  [HookType.OP_STACK]: 'opStackHook',
+  [HookType.ROUTING]: 'domainRoutingHook',
+  [HookType.FALLBACK_ROUTING]: 'fallbackDomainRoutingHook',
+  [HookType.AMOUNT_ROUTING]: 'amountRoutingHook',
+  [HookType.PAUSABLE]: 'pausableHook',
+  [HookType.ARB_L2_TO_L1]: 'arbL2ToL1Hook',
+  [HookType.MAILBOX_DEFAULT]: 'defaultHook',
+  [HookType.CCIP]: 'ccipHook',
+  [HookType.RATE_LIMITED]: 'rateLimitedHook',
+};
+
+export type MerkleTreeHookConfig = z.infer<typeof MerkleTreeSchema>;
+export type IgpHookConfig = z.infer<typeof IgpSchema>;
+export type ProtocolFeeHookConfig = z.infer<typeof ProtocolFeeSchema>;
+export type PausableHookConfig = z.infer<typeof PausableHookSchema>;
+export type OpStackHookConfig = z.infer<typeof OpStackHookSchema>;
+export type ArbL2ToL1HookConfig = {
+  type: typeof HookType.ARB_L2_TO_L1;
+  arbSys: string;
+  bridge?: string;
+  destinationChain: string;
+  childHook: HookConfig;
+};
+export type MailboxDefaultHookConfig = z.infer<typeof MailboxDefaultHookSchema>;
+export type RateLimitedHookConfig = z.infer<typeof RateLimitedHookSchema>;
+
+export type CCIPHookConfig = z.infer<typeof CCIPHookSchema>;
+// explicitly typed to avoid zod circular dependency
+export type AggregationHookConfig = {
+  type: typeof HookType.AGGREGATION;
+  hooks: Array<HookConfig>;
+};
+export type RoutingHookConfig = OwnableConfig & {
+  domains: ChainMap<HookConfig>;
+};
+export type DomainRoutingHookConfig = RoutingHookConfig & {
+  type: typeof HookType.ROUTING;
+};
+export type FallbackRoutingHookConfig = RoutingHookConfig & {
+  type: typeof HookType.FALLBACK_ROUTING;
+  fallback: HookConfig;
+};
+export type AmountRoutingHookConfig = {
+  type: typeof HookType.AMOUNT_ROUTING;
+  threshold: number;
+  lowerHook: HookConfig;
+  upperHook: HookConfig;
+};
+
+export type HookConfig = z.infer<typeof HookConfigSchema>;
+
+export type DerivedHookConfig = WithAddress<Exclude<HookConfig, Address>>;
+
+export enum IgpVersion {
+  Legacy = 'legacy',
+  Latest = 'latest',
+}
+
+export const OFFCHAIN_QUOTED_IGP_VERSION = '11.3.0';
+
+const FeeTokenAddressSchema = z
+  .string()
+  .refine((feeToken) => isAddressEvm(feeToken), {
+    message: 'fee token must be an EVM address',
+  })
+  .refine((feeToken) => !isZeroishAddress(feeToken), {
+    message: 'fee token must not be the zero address',
+  });
+
+// Hook types that can be updated in-place
+export const MUTABLE_HOOK_TYPE: HookType[] = [
+  HookType.INTERCHAIN_GAS_PAYMASTER,
+  HookType.PROTOCOL_FEE,
+  HookType.ROUTING,
+  HookType.FALLBACK_ROUTING,
+  HookType.PAUSABLE,
+  HookType.RATE_LIMITED,
+];
+
+export const ProtocolFeeSchema = OwnableSchema.extend({
+  type: z.literal(HookType.PROTOCOL_FEE),
+  beneficiary: z.string(),
+  maxProtocolFee: z.string(),
+  protocolFee: z.string(),
+});
+
+export const MerkleTreeSchema = z.object({
+  type: z.literal(HookType.MERKLE_TREE),
+});
+
+export const PredicateHookSchema = z.object({
+  type: z.literal(HookType.PREDICATE),
+  address: z.string(),
+});
+export type PredicateHookConfig = z.infer<typeof PredicateHookSchema>;
+
+export const PausableHookSchema = PausableSchema.extend({
+  type: z.literal(HookType.PAUSABLE),
+});
+
+export const MailboxDefaultHookSchema = z.object({
+  type: z.literal(HookType.MAILBOX_DEFAULT),
+});
+
+export const OpStackHookSchema = OwnableSchema.extend({
+  type: z.literal(HookType.OP_STACK),
+  nativeBridge: z.string(),
+  destinationChain: z.string(),
+});
+
+export const ArbL2ToL1HookSchema: z.ZodSchema<ArbL2ToL1HookConfig> = z.lazy(
+  () =>
+    z.object({
+      type: z.literal(HookType.ARB_L2_TO_L1),
+      arbSys: z
+        .string()
+        .describe(
+          'precompile for sending messages to L1, interface here: https://github.com/OffchainLabs/nitro-contracts/blob/90037b996509312ef1addb3f9352457b8a99d6a6/src/precompiles/ArbSys.sol#L12',
+        ),
+      bridge: z
+        .string()
+        .optional()
+        .describe(
+          'address of the bridge contract on L1, optional only needed for non @arbitrum/sdk chains',
+        ),
+      destinationChain: z.string(),
+      childHook: HookConfigSchema,
+    }),
+);
+
+export const IgpSchema = OwnableSchema.extend({
+  type: z.literal(HookType.INTERCHAIN_GAS_PAYMASTER),
+  beneficiary: z.string(),
+  oracleKey: z.string(),
+  overhead: z.record(z.number()),
+  oracleConfig: z.record(ProtocolAgnositicGasOracleConfigWithTypicalCostSchema),
+  igpVersion: z.nativeEnum(IgpVersion).optional(),
+  quoteSigners: z.array(z.string()).optional(),
+  contractVersion: z.string().optional(),
+  // Per-fee-token gas oracles for ERC20-denominated interchain gas payments.
+  // Keyed by fee token address -> remote chain -> oracle config. Each fee token
+  // gets its own StorageGasOracle (the IGasOracle interface is keyed only by
+  // destination, so distinct exchange rates require distinct oracle instances).
+  // Optional and off by default; only wired when present and the IGP supports
+  // tokenGasOracles (>= OFFCHAIN_QUOTED_IGP_VERSION, non-legacy).
+  tokenOracleConfig: z
+    .record(
+      FeeTokenAddressSchema,
+      z.record(ZChainName, ProtocolAgnositicGasOracleConfigSchema),
+    )
+    .optional(),
+});
+
+export const DomainRoutingHookConfigSchema: z.ZodSchema<DomainRoutingHookConfig> =
+  z.lazy(() =>
+    OwnableSchema.extend({
+      type: z.literal(HookType.ROUTING),
+      domains: z.record(HookConfigSchema),
+    }),
+  );
+
+export const FallbackRoutingHookConfigSchema: z.ZodSchema<FallbackRoutingHookConfig> =
+  z.lazy(() =>
+    OwnableSchema.extend({
+      type: z.literal(HookType.FALLBACK_ROUTING),
+      domains: z.record(HookConfigSchema),
+      fallback: HookConfigSchema,
+    }),
+  );
+
+export const AmountRoutingHookConfigSchema: z.ZodSchema<AmountRoutingHookConfig> =
+  z.lazy(() =>
+    z.object({
+      type: z.literal(HookType.AMOUNT_ROUTING),
+      threshold: z.number(),
+      lowerHook: HookConfigSchema,
+      upperHook: HookConfigSchema,
+    }),
+  );
+
+export const AggregationHookConfigSchema: z.ZodSchema<AggregationHookConfig> =
+  z.lazy(() =>
+    z.object({
+      type: z.literal(HookType.AGGREGATION),
+      hooks: z.array(HookConfigSchema),
+    }),
+  );
+
+export const CCIPHookSchema = z.object({
+  type: z.literal(HookType.CCIP),
+  destinationChain: z.string(),
+});
+
+export const CctpHookSchema = z.object({
+  type: z.literal(HookType.CCTP),
+  address: ZHash,
+});
+export type CctpHookConfig = z.infer<typeof CctpHookSchema>;
+
+export const UnknownHookSchema = z
+  .object({
+    type: z.literal(HookType.UNKNOWN),
+  })
+  .passthrough();
+export type UnknownHookConfig = z.infer<typeof UnknownHookSchema>;
+
+export const RateLimitedHookSchema = OwnableSchema.extend({
+  type: z.literal(HookType.RATE_LIMITED),
+  maxCapacity: z
+    .string()
+    .regex(/^\d+$/, 'maxCapacity must be a base-10 integer string'),
+})
+  .refine((val) => BigInt(val.maxCapacity) >= 86400n, {
+    message: 'maxCapacity must be at least 86400',
+    path: ['maxCapacity'],
+  })
+  .transform((val) => {
+    const capacity = BigInt(val.maxCapacity);
+    if (capacity % 86400n !== 0n) {
+      const rounded = ((capacity / 86400n) * 86400n).toString();
+      rootLogger.warn(
+        `RateLimitedHook maxCapacity ${val.maxCapacity} is not divisible by 86400; rounding down to ${rounded}`,
+      );
+      return { ...val, maxCapacity: rounded };
+    }
+    return val;
+  });
+
+const KnownHookTypes: string[] = Object.values(HookType).filter(
+  (t) => t !== HookType.UNKNOWN,
+);
+
+/**
+ * Recursively normalizes unknown hook type values to HookType.UNKNOWN.
+ * Use this before parsing with HookConfigSchema when configs may contain
+ * hook types not yet known to this SDK version.
+ *
+ * Note: String address configs (e.g., "0x...") are passed through unchanged
+ * since they represent deployed hook addresses, not hook type configs.
+ */
+export function normalizeUnknownHookTypes<T>(config: T): T {
+  // Handle nullish values and primitives (including string addresses)
+  if (isNullish(config) || typeof config !== 'object') {
+    return config;
+  }
+
+  if (Array.isArray(config)) {
+    return config.map(normalizeUnknownHookTypes) as T;
+  }
+
+  // At this point, config must be a non-null object (not array, not primitive)
+  const obj = config as Record<string, unknown>;
+  const normalized: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (key === 'type' && typeof value === 'string') {
+      normalized[key] = KnownHookTypes.includes(value)
+        ? value
+        : HookType.UNKNOWN;
+    } else if (typeof value === 'object' && !isNullish(value)) {
+      normalized[key] = normalizeUnknownHookTypes(value);
+    } else {
+      normalized[key] = value;
+    }
+  }
+
+  return normalized as T;
+}
+
+export const HookConfigSchema = z.union([
+  ZHash,
+  ProtocolFeeSchema,
+  PausableHookSchema,
+  OpStackHookSchema,
+  MerkleTreeSchema,
+  IgpSchema,
+  DomainRoutingHookConfigSchema,
+  FallbackRoutingHookConfigSchema,
+  AmountRoutingHookConfigSchema,
+  AggregationHookConfigSchema,
+  ArbL2ToL1HookSchema,
+  MailboxDefaultHookSchema,
+  CCIPHookSchema,
+  CctpHookSchema,
+  RateLimitedHookSchema,
+  UnknownHookSchema,
+  PredicateHookSchema,
+]);
+
+/**
+ * Forward-compatible hook config schema that normalizes unknown hook types.
+ * Use this instead of HookConfigSchema when parsing configs that may contain
+ * hook types added in newer registry versions.
+ */
+export const SafeParseHookConfigSchema = z.preprocess(
+  normalizeUnknownHookTypes,
+  HookConfigSchema,
+);
+
+// TODO: deprecate in favor of CoreConfigSchema
+export const HooksConfigSchema = z.object({
+  default: HookConfigSchema,
+  required: HookConfigSchema,
+});
+export type HooksConfig = z.infer<typeof HooksConfigSchema>;
+export const HooksConfigMapSchema = z.record(HooksConfigSchema);
+export type HooksConfigMap = z.infer<typeof HooksConfigMapSchema>;

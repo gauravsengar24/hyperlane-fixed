@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema.json
+availability:
+  reasons: [deprecated]
+  status: disabled
+blockExplorers:
+  - apiKey: DDAT4TGIUSSV8MR489UJ21R34WGA1MM2GG
+    apiUrl: https://api-moonbeam.moonscan.io/api
+    family: etherscan
+    name: MoonScan
+    url: https://moonscan.io
+blocks:
+  confirmations: 2
+  estimateBlockTime: 12
+  reorgPeriod: finalized
+chainId: 1284
+deployer:
+  name: Abacus Works
+  url: https://www.hyperlane.xyz
+displayName: Moonbeam
+domainId: 1284
+gasCurrencyCoinGeckoId: moonbeam
+gnosisSafeTransactionServiceUrl: https://transaction.multisig.moonbeam.network
+name: moonbeam
+nativeToken:
+  decimals: 18
+  name: Moonbeam
+  symbol: GLMR
+protocol: ethereum
+rpcUrls:
+  - http: https://rpc.api.moonbeam.network
+technicalStack: polkadotsubstrate

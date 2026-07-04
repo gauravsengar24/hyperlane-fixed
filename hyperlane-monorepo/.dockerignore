@@ -1,0 +1,36 @@
+# Dependencies & build caches
+node_modules
+.pnpm-store/
+pnpm-debug.log*
+**/dist
+**/.turbo
+
+# Git & IDE
+.github
+.idea
+.DS_STORE
+
+# Directories not used in Docker images
+rust
+!rust/main
+!rust/sealevel
+docs
+tools
+vectors
+.claude
+.changeset
+
+# Test & coverage artifacts
+**/coverage
+**/__snapshots__
+
+# Environment & temp files
+**/.env
+test_deploy.env
+tmp.env
+**/tmp.*
+**/*.swp
+**/*.swo
+
+# TypeScript build info
+**/tsconfig.tsbuildinfo

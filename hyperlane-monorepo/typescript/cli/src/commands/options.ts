@@ -1,0 +1,264 @@
+import os from 'os';
+import { type Options } from 'yargs';
+
+import { DEFAULT_GITHUB_REGISTRY } from '@hyperlane-xyz/registry';
+import { LogFormat, LogLevel } from '@hyperlane-xyz/utils';
+
+import { ENV } from '../utils/env.js';
+
+/**
+ * Coerce function for string array options.
+ * Trims whitespace and filters out empty strings.
+ */
+export const coerceStringArray = (values: string[]): string[] =>
+  values.map((v) => v.trim()).filter((v) => v.length > 0);
+
+/**
+ * Creates a string array option with automatic trimming and empty string filtering.
+ */
+export const stringArrayOptionConfig = (
+  options: Omit<Options, 'type' | 'string' | 'coerce'>,
+): Options => ({
+  ...options,
+  type: 'array',
+  string: true,
+  coerce: coerceStringArray,
+});
+
+/* Global options */
+
+export const DEFAULT_LOCAL_REGISTRY = `${os.homedir()}/.hyperlane`;
+
+export const demandOption = (option: Options): Options => ({
+  ...option,
+  demandOption: true,
+});
+
+export const logFormatCommandOption: Options = {
+  type: 'string',
+  description: 'Log output format',
+  choices: Object.values(LogFormat),
+};
+
+export const logLevelCommandOption: Options = {
+  type: 'string',
+  description: 'Log verbosity level',
+  choices: Object.values(LogLevel),
+};
+
+export const registryUrisCommandOption: Options = {
+  type: 'array',
+  string: true,
+  description:
+    'List of Github or local path registries, later registry takes priority over previous',
+  alias: 'r',
+  default: [DEFAULT_GITHUB_REGISTRY, DEFAULT_LOCAL_REGISTRY],
+};
+
+export const githubAuthTokenOption: Options = {
+  type: 'string',
+  description: 'Github auth token for accessing registry repository',
+  default: ENV.GH_AUTH_TOKEN,
+  defaultDescription: 'process.env.GH_AUTH_TOKEN',
+};
+
+export const overrideRegistryUriCommandOption: Options = {
+  type: 'string',
+  description: 'Path to a local registry to override the default registry',
+  default: '',
+  hidden: true,
+};
+
+export const skipConfirmationOption: Options = {
+  type: 'boolean',
+  description: 'Skip confirmation prompts',
+  default: false,
+  alias: 'y',
+};
+
+export const keyCommandOption: Options = {
+  type: 'string',
+  description:
+    'A hex private key or seed phrase for transaction signing, or use the HYP_KEY env var. Use --key.{protocol} or HYP_KEY_{PROTOCOL} for chain specific key inputs',
+  alias: ['k', 'private-key', 'seed-phrase'],
+  default: ENV.HYP_KEY,
+  defaultDescription: 'process.env.HYP_KEY',
+};
+
+export const disableProxyCommandOption: Options = {
+  type: 'boolean',
+  description:
+    'Disable routing of Github API requests through the Hyperlane registry proxy.',
+  default: false,
+};
+
+/* Command-specific options */
+
+export const agentTargetsCommandOption: Options = stringArrayOptionConfig({
+  description: 'List of chains to relay between',
+});
+
+export const ismCommandOption: Options = {
+  type: 'string',
+  description:
+    'A path to a JSON or YAML file with basic or advanced ISM configs (e.g. Multisig)',
+};
+
+export const hookCommandOption: Options = {
+  type: 'string',
+  description:
+    'A path to a JSON or YAML file with Hook configs (for every chain)',
+};
+
+export const DEFAULT_WARP_ROUTE_DEPLOYMENT_CONFIG_PATH =
+  './configs/warp-route-deployment.yaml';
+
+export const DEFAULT_CORE_DEPLOYMENT_CONFIG_PATH = './configs/core-config.yaml';
+export const DEFAULT_STRATEGY_CONFIG_PATH = `${os.homedir()}/.hyperlane/strategies/default-strategy.yaml`;
+
+export const warpRouteIdCommandOption: Options = {
+  type: 'string',
+  description:
+    'Warp route ID from registry (e.g., ETH/hyperlane). Aliases: -w, --id',
+  alias: ['w', 'id'],
+};
+
+export const chainTargetsCommandOption: Options = stringArrayOptionConfig({
+  description: 'List of chain names',
+  alias: 'c',
+});
+
+export const outputFileCommandOption = (
+  defaultPath?: string,
+  demandOption = false,
+  description = 'Output file path',
+): Options => ({
+  type: 'string',
+  description,
+  default: defaultPath,
+  alias: 'o',
+  demandOption,
+});
+
+interface InputFileCommandOptionConfig extends Pick<
+  Options,
+  'demandOption' | 'alias' | 'description'
+> {
+  defaultPath?: string;
+}
+
+export const inputFileCommandOption = ({
+  defaultPath,
+  demandOption = true,
+  description = 'Input file path',
+  alias = 'i',
+}: InputFileCommandOptionConfig = {}): Options => ({
+  type: 'string',
+  description,
+  default: defaultPath,
+  alias,
+  demandOption,
+});
+
+export const fromAddressCommandOption: Options = {
+  type: 'string',
+  description: `An address to simulate transaction signing on a forked network`,
+  alias: 'f',
+};
+
+export const chainCommandOption: Options = {
+  type: 'string',
+  description: 'The specific chain to perform operations with.',
+};
+
+export const validatorCommandOption: Options = stringArrayOptionConfig({
+  description: 'List of validator addresses',
+  demandOption: true,
+});
+
+export const transactionsCommandOption: Options = {
+  type: 'string',
+  description: 'The transaction input file path.',
+  alias: ['t', 'txs', 'txns'],
+  demandOption: true,
+};
+
+export const strategyCommandOption: Options = {
+  type: 'string',
+  description: 'The submission strategy input file path.',
+  alias: ['s', 'strategy'],
+  demandOption: false,
+};
+
+export const addressCommandOption = (
+  description: string,
+  demandOption = false,
+): Options => ({
+  type: 'string',
+  description,
+  demandOption,
+});
+
+/* Validator options */
+export const awsAccessKeyCommandOption: Options = {
+  type: 'string',
+  description: 'AWS access key of IAM user associated with validator',
+  default: ENV.AWS_ACCESS_KEY_ID,
+  defaultDescription: 'process.env.AWS_ACCESS_KEY_ID',
+};
+
+export const awsSecretKeyCommandOption: Options = {
+  type: 'string',
+  description: 'AWS secret access key of IAM user associated with validator',
+  default: ENV.AWS_SECRET_ACCESS_KEY,
+  defaultDescription: 'process.env.AWS_SECRET_ACCESS_KEY',
+};
+
+export const awsRegionCommandOption: Options = {
+  type: 'string',
+  describe: 'AWS region associated with validator',
+  default: ENV.AWS_REGION,
+  defaultDescription: 'process.env.AWS_REGION',
+};
+
+export const awsBucketCommandOption: Options = {
+  type: 'string',
+  describe: 'AWS S3 bucket containing validator signatures and announcement',
+};
+
+export const awsKeyIdCommandOption: Options = {
+  type: 'string',
+  describe: 'Key ID from AWS KMS',
+};
+
+export const operatorKeyPathCommandOption: Options = {
+  type: 'string',
+  description: 'Path to the operator key file',
+};
+
+export const avsChainCommandOption: Options = {
+  type: 'string',
+  description: 'Chain to interact with the AVS on',
+  demandOption: true,
+  choices: ['ethereum'],
+};
+
+export const forkCommandOptions: Record<string, Options> = {
+  port: {
+    type: 'number',
+    description:
+      'Port to be used as initial port from which assign port numbers to all anvil instances',
+    default: 8545,
+  },
+  'fork-config': {
+    type: 'string',
+    description:
+      'The path to a configuration file that specifies how to build the forked chains',
+  },
+  kill: {
+    type: 'boolean',
+    default: false,
+    description:
+      'If set, it will stop the forked chains once the forked config has been applied',
+  },
+};

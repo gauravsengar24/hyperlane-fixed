@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../schema.json
+blockExplorers:
+  - apiKey: GP69JEAP2W7YFJT9ZJTEPGQT6Y6KMW44ZN
+    apiUrl: https://api.etherscan.io/v2/api?chainid=8453
+    family: etherscan
+    name: BaseScan
+    url: https://basescan.org
+  - apiUrl: https://api.routescan.io/v2/network/mainnet/evm/8453/etherscan/api
+    family: routescan
+    name: Base Explorer
+    url: https://base.thesuperscan.io
+  - apiUrl: https://base.blockscout.com/api
+    family: blockscout
+    name: Base Mainnet explorer
+    url: https://base.blockscout.com
+blocks:
+  confirmations: 3
+  estimateBlockTime: 2
+  reorgPeriod: 10
+chainId: 8453
+deployer:
+  name: Abacus Works
+  url: https://www.hyperlane.xyz
+displayName: Base
+domainId: 8453
+gasCurrencyCoinGeckoId: ethereum
+gnosisSafeTransactionServiceUrl: https://api.safe.global/tx-service/base
+name: base
+nativeToken:
+  decimals: 18
+  name: Ether
+  symbol: ETH
+protocol: ethereum
+rpcUrls:
+  - http: https://base.drpc.org
+  - http: https://mainnet.base.org
+  - http: https://base.public.blockpi.network/v1/rpc/public
+  - http: https://base.llamarpc.com
+  - http: https://1rpc.io/base
+  - http: https://base-pokt.nodies.app
+technicalStack: opstack

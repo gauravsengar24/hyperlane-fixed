@@ -1,0 +1,479 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "name": "Hyperlane Docs",
+  "colors": {
+    "primary": "#7B2FBE",
+    "light": "#A855F7",
+    "dark": "#5B21B6"
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Home",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "index",
+              "docs/intro",
+              {
+                "group": "Deployments",
+                "pages": [
+                  {
+                    "group": "Contract Addresses",
+                    "pages": [
+                      "docs/reference/addresses/deployments/mailbox",
+                      "docs/reference/addresses/deployments/interchainGasPaymaster",
+                      "docs/reference/addresses/deployments/storageGasOracle",
+                      "docs/reference/addresses/deployments/merkleTreeHook",
+                      "docs/reference/addresses/deployments/validatorAnnounce",
+                      "docs/reference/addresses/deployments/proxyAdmin",
+                      "docs/reference/addresses/deployments/testRecipient",
+                      "docs/reference/addresses/deployments/interchainAccountRouter"
+                    ]
+                  },
+                  {
+                    "group": "Default ISM Validators",
+                    "pages": [
+                      "docs/reference/addresses/validators/mainnet-default-ism-validators",
+                      "docs/reference/addresses/validators/testnet-default-ism-validators"
+                    ]
+                  },
+                  "docs/reference/domains",
+                  "docs/reference/registries",
+                  "docs/reference/deprecated-chains"
+                ]
+              },
+              "docs/ecosystem"
+            ]
+          },
+          {
+            "group": "Quickstart",
+            "pages": [
+              "docs/get-started-building",
+              "docs/guides/quickstart/deploy-warp-route",
+              "docs/guides/quickstart/local-testnet-setup"
+            ]
+          },
+          {
+            "group": "Applications",
+            "pages": [
+              {
+                "group": "Hyperlane Warp Routes",
+                "pages": [
+                  "docs/applications/warp-routes/overview",
+                  "docs/applications/warp-routes/interface",
+                  "docs/applications/warp-routes/types",
+                  "docs/applications/warp-routes/example-usage",
+                  "docs/applications/warp-routes/multi-collateral-warp-routes",
+                  "docs/guides/warp-routes/evm/multi-collateral-warp-routes-rebalancing",
+                  "docs/applications/warp-routes/yield-routes"
+                ]
+              },
+              {
+                "group": "Interchain Accounts",
+                "pages": [
+                  "docs/applications/interchain-account/overview",
+                  "docs/applications/interchain-account/example-usage",
+                  "docs/applications/interchain-account/overrides"
+                ]
+              },
+              {
+                "group": "Metastable",
+                "pages": [
+                  "docs/applications/metastable/overview",
+                  "docs/applications/metastable/technical-details"
+                ]
+              },
+              {
+                "group": "Use Cases",
+                "pages": [
+                  "docs/applications/use-cases/cross-chain-swaps",
+                  "docs/applications/use-cases/cross-chain-swaps-with-recovery"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              {
+                "group": "Setup Hyperlane on your Chain",
+                "pages": [
+                  "docs/guides/chains/deploy-hyperlane",
+                  "docs/guides/chains/deploy-hyperlane-cosmos",
+                  "docs/guides/chains/deploy-hyperlane-with-local-agents"
+                ]
+              },
+              {
+                "group": "Hyperlane Warp Routes (HWR)",
+                "pages": [
+                  {
+                    "group": "EVM HWR",
+                    "pages": [
+                      "docs/guides/warp-routes/evm/deploy-yield-routes",
+                      "docs/guides/warp-routes/evm/fast-native-transfer-via-gas-token",
+                      "docs/guides/warp-routes/evm/extending-warp-routes",
+                      "docs/guides/warp-routes/evm/xerc20-warp-route",
+                      "docs/guides/warp-routes/evm/managing-warp-route-limits",
+                      "docs/guides/warp-routes/evm/deploy-multi-collateral-warp-routes",
+                      "docs/guides/warp-routes/evm/transfer-and-call-pattern"
+                    ]
+                  },
+                  {
+                    "group": "SVM HWR",
+                    "pages": [
+                      "docs/guides/warp-routes/svm/svm-warp-route-guide",
+                      {
+                        "group": "Using Squads",
+                        "pages": [
+                          "docs/guides/production/using-squads/alt-svm-using-sqauds",
+                          "docs/guides/production/using-squads/using-squads-solana"
+                        ]
+                      }
+                    ]
+                  },
+                  "docs/guides/warp-routes/cosmos/cosmos-warp-route-guide",
+                  "docs/guides/warp-routes/evm-svm-warp-route-guide",
+                  "docs/guides/warp-routes/evm-cosmos-warp-route-guide",
+                  "docs/guides/warp-routes/cosmos-svm-warp-route-guide",
+                  "docs/guides/warp-routes/bridge-ui-guide",
+                  "docs/guides/warp-routes/embed-widget"
+                ]
+              },
+              {
+                "group": "Go to Production",
+                "pages": [
+                  "docs/guides/production/prod-overview",
+                  {
+                    "group": "Core Deployment",
+                    "pages": [
+                      "docs/guides/production/core-deployment/update-mailbox-default-ism",
+                      "docs/guides/production/core-deployment/transfer-mailbox-ownership"
+                    ]
+                  },
+                  {
+                    "group": "HWR Deployment",
+                    "pages": [
+                      "docs/guides/production/warp-route-deployment/remove-trusted-relayer",
+                      "docs/guides/production/warp-route-deployment/transfer-warp-route-ownership",
+                      "docs/guides/production/warp-route-deployment/configure-rate-limit-ism",
+                      "docs/guides/production/warp-route-deployment/configure-pausable-ism"
+                    ]
+                  }
+                ]
+              },
+              "docs/guides/create-custom-hook-and-ism",
+              "docs/guides/deploy-hyperlane-troubleshooting"
+            ]
+          },
+          {
+            "group": "Developer Tools",
+            "pages": [
+              "docs/reference/developer-tools/cli",
+              {
+                "group": "Libraries",
+                "pages": [
+                  "docs/reference/developer-tools/libraries/mailbox-client",
+                  "docs/reference/developer-tools/libraries/router",
+                  "docs/reference/developer-tools/libraries/typecasts",
+                  "docs/reference/developer-tools/libraries/message",
+                  "docs/reference/developer-tools/libraries/hookmetadata"
+                ]
+              },
+              {
+                "group": "Typescript SDK",
+                "pages": [
+                  "docs/reference/developer-tools/typescript-sdk/overview",
+                  "docs/reference/developer-tools/typescript-sdk/transfer-fee-calculation"
+                ]
+              },
+              {
+                "group": "Developer Tips",
+                "pages": ["docs/reference/developer-tips/unit-testing"]
+              }
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              {
+                "group": "Hyperlane Explorer",
+                "pages": [
+                  "docs/reference/explorer/overview",
+                  "docs/reference/explorer/configuring-pi-chains",
+                  "docs/reference/explorer/graphql-api",
+                  "docs/reference/explorer/explorer-debugging"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Learn",
+        "groups": [
+          {
+            "group": "Introduction",
+            "pages": ["docs/protocol/protocol-overview"]
+          },
+          {
+            "group": "Protocol",
+            "pages": [
+              {
+                "group": "General Message Passing",
+                "pages": [
+                  "docs/protocol/core/mailbox",
+                  "docs/protocol/core/fees",
+                  "docs/protocol/core/interchain-gas-payment"
+                ]
+              },
+              {
+                "group": "Modular Security",
+                "pages": [
+                  "docs/protocol/ISM/modular-security",
+                  "docs/protocol/ISM/sequence-diagram",
+                  "docs/protocol/ISM/ism-marketplace",
+                  "docs/protocol/ISM/custom-ISM",
+                  {
+                    "group": "Standard ISMs",
+                    "pages": [
+                      {
+                        "group": "Multisig ISM",
+                        "pages": [
+                          "docs/protocol/ISM/standard-ISMs/multisig-ISM",
+                          "docs/reference/addresses/validators/latencies"
+                        ]
+                      },
+                      "docs/protocol/ISM/standard-ISMs/routing-ISM",
+                      "docs/protocol/ISM/standard-ISMs/aggregation-ISM",
+                      "docs/protocol/ISM/standard-ISMs/offchain-lookup-ISM",
+                      "docs/protocol/ISM/standard-ISMs/rate-limited-ISM"
+                    ]
+                  },
+                  {
+                    "group": "Economic Security",
+                    "pages": [
+                      "docs/protocol/ISM/economic-security/overview",
+                      "docs/protocol/ISM/economic-security/hyperlane-avs"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Hyperlane Agents",
+                "pages": [
+                  "docs/protocol/agents/overview",
+                  "docs/protocol/agents/validators",
+                  "docs/protocol/agents/relayer"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "HYPER and Protocol Economics",
+            "pages": ["docs/protocol-economics/intro"]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              {
+                "group": "Send & Receive",
+                "pages": [
+                  "docs/reference/messaging/send",
+                  "docs/reference/messaging/receive"
+                ]
+              },
+              {
+                "group": "Post-Dispatch Hooks",
+                "pages": [
+                  "docs/protocol/core/post-dispatch-hooks-overview",
+                  "docs/reference/hooks/interchain-gas",
+                  "docs/reference/hooks/op-stack",
+                  "docs/reference/hooks/arbitrum-L2-to-L1",
+                  "docs/reference/hooks/polygon-pos"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Alt-VM Implementations & Guides",
+            "pages": [
+              "docs/alt-vm-implementations/overview",
+              "docs/alt-vm-implementations/implementation-guide",
+              "docs/alt-vm-implementations/cosmos-sdk"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "docs/resources/message-debugging",
+              "docs/resources/glossary",
+              "docs/resources//faq",
+              "docs/resources/audits"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Agent Operators",
+        "groups": [
+          {
+            "group": "Introduction",
+            "pages": ["docs/operate/overview-agents"]
+          },
+          {
+            "group": "Key Management",
+            "pages": ["docs/operate//set-up-agent-keys"]
+          },
+          {
+            "group": "Validators",
+            "pages": [
+              "docs/operate/validators/run-validators",
+              "docs/operate/validators/validator-signatures-aws",
+              "docs/operate/validators/monitoring-alerting"
+            ]
+          },
+          {
+            "group": "Relayer",
+            "pages": [
+              "docs/operate/relayer/run-relayer",
+              {
+                "group": "HTTP API",
+                "pages": [
+                  "docs/operate/relayer/api",
+                  "docs/operate/relayer/api/relay/post-relay",
+                  "docs/operate/relayer/api/operations/get-operations",
+                  "docs/operate/relayer/api/operations/post-message-retry",
+                  "docs/operate/relayer/api/operations/post-reprocess-message",
+                  "docs/operate/relayer/api/messages/get-messages",
+                  "docs/operate/relayer/api/messages/post-messages",
+                  "docs/operate/relayer/api/merkle-tree-insertions/get-merkle-tree-insertions",
+                  "docs/operate/relayer/api/merkle-tree-insertions/post-merkle-tree-insertions",
+                  "docs/operate/relayer/api/igp/get-igp-rules",
+                  "docs/operate/relayer/api/igp/post-igp-rules",
+                  "docs/operate/relayer/api/igp/delete-igp-rules"
+                ]
+              },
+              "docs/operate/relayer/message-filtering",
+              "docs/operate/relayer/monitoring-alerting"
+            ]
+          },
+          {
+            "group": "Agent Config",
+            "pages": [
+              "docs/operate/config/agent-config",
+              "docs/operate/config/config-reference"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "docs/operate/guides/docker-quickstart",
+              "docs/operate/guides/deploy-with-terraform",
+              "docs/operate/guides/avs-operator-guide"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "x": "https://x.com/hyperlane",
+      "github": "https://github.com/hyperlane-xyz"
+    },
+    "links": [
+      {
+        "header": "Developers",
+        "items": [
+          {
+            "label": "Careers",
+            "href": "https://jobs.lever.co/Hyperlane"
+          },
+          {
+            "label": "Bounties",
+            "href": "https://github.com/search?q=org%3Ahyperlane-xyz+label%3Abounty+is%3Aopen+is%3Aissue&type=issues&s=&o=desc"
+          },
+          {
+            "label": "Blog",
+            "href": "https://hyperlane.xyz/blog"
+          }
+        ]
+      },
+      {
+        "header": "Community",
+        "items": [
+          {
+            "label": "GitHub Discussions",
+            "href": "https://github.com/hyperlane-xyz/hyperlane-monorepo/discussions"
+          },
+          {
+            "label": "Twitter",
+            "href": "https://x.com/hyperlane"
+          }
+        ]
+      },
+      {
+        "header": "Legal",
+        "items": [
+          {
+            "label": "Privacy Policy",
+            "href": "https://hyperlane.xyz/privacy-policy"
+          },
+          {
+            "label": "Terms of Service",
+            "href": "https://hyperlane.xyz/terms-of-service"
+          }
+        ]
+      }
+    ]
+  },
+  "contextual": {
+    "options": ["copy", "view", "chatgpt", "claude"]
+  },
+  "seo": {
+    "metatags": {
+      "og:image": "/images/hero.jpg",
+      "twitter:image": "/images/hero.jpg",
+      "twitter:card": "summary_large_image"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/docs/applications/interchain-account",
+      "destination": "/docs/applications/interchain-account/overview"
+    },
+    {
+      "source": "/docs/resources/docs/applications/interchain-account",
+      "destination": "/docs/applications/interchain-account/overview"
+    },
+    {
+      "source": "/docs/reference/applications/warp-routes",
+      "destination": "/docs/applications/warp-routes/overview"
+    },
+    {
+      "source": "/docs/deploy-hyperlane",
+      "destination": "/docs/guides/chains/deploy-hyperlane"
+    },
+    {
+      "source": "/docs/your-first-message",
+      "destination": "/docs/guides/quickstart/local-testnet-setup"
+    },
+    {
+      "source": "/docs/protocol/interchain-gas-payment",
+      "destination": "/docs/protocol/core/interchain-gas-payment"
+    }
+  ],
+  "integrations": {
+    "plausible": {
+      "domain": "docs.hyperlane.xyz"
+    }
+  }
+}

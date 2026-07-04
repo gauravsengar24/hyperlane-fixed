@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema.json
+availability:
+  reasons: [deprecated]
+  status: disabled
+blockExplorers:
+  - apiUrl: https://explorer.zero.network
+    family: other
+    name: Zero Network Explorer
+    url: https://explorer.zero.network
+blocks:
+  confirmations: 1
+  estimateBlockTime: 1
+  reorgPeriod: 0
+chainId: 543210
+deployer:
+  name: Abacus Works
+  url: https://www.hyperlane.xyz
+displayName: Zero Network
+domainId: 543210
+gasCurrencyCoinGeckoId: ethereum
+gnosisSafeTransactionServiceUrl: https://prod.zeronet-mainnet.transaction.keypersafe.xyz
+name: zeronetwork
+nativeToken:
+  decimals: 18
+  name: Ether
+  symbol: ETH
+protocol: ethereum
+rpcUrls:
+  - http: https://rpc.zerion.io/v1/zero
+  - http: https://zero.drpc.org
+technicalStack: zksync

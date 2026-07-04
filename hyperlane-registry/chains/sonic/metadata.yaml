@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../schema.json
+blockExplorers:
+  - apiKey: GP69JEAP2W7YFJT9ZJTEPGQT6Y6KMW44ZN
+    apiUrl: https://api.etherscan.io/v2/api?chainid=146
+    family: etherscan
+    name: Sonic Explorer
+    url: https://sonicscan.org
+blocks:
+  confirmations: 1
+  estimateBlockTime: 2
+  reorgPeriod: 5
+chainId: 146
+deployer:
+  name: Abacus Works
+  url: https://www.hyperlane.xyz
+displayName: Sonic
+domainId: 146
+gasCurrencyCoinGeckoId: fantom
+gnosisSafeTransactionServiceUrl: https://api.safe.global/tx-service/sonic
+name: sonic
+nativeToken:
+  decimals: 18
+  name: Sonic
+  symbol: S
+protocol: ethereum
+rpcUrls:
+  - http: https://rpc.soniclabs.com
+technicalStack: other

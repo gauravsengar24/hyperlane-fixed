@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema.json
+blockExplorers:
+  - apiKey: GP69JEAP2W7YFJT9ZJTEPGQT6Y6KMW44ZN
+    apiUrl: https://api.etherscan.io/v2/api?chainid=100
+    family: etherscan
+    name: GnosisScan
+    url: https://gnosisscan.io
+blocks:
+  confirmations: 1
+  estimateBlockTime: 5
+  reorgPeriod: 5
+chainId: 100
+deployer:
+  name: Abacus Works
+  url: https://www.hyperlane.xyz
+displayName: Gnosis
+domainId: 100
+gasCurrencyCoinGeckoId: xdai
+gnosisSafeTransactionServiceUrl: https://api.safe.global/tx-service/gno
+name: gnosis
+nativeToken:
+  decimals: 18
+  name: xDai
+  symbol: xDai
+protocol: ethereum
+rpcUrls:
+  - http: https://rpc.gnosischain.com
+    pagination:
+      maxBlockRange: 10000
+      minBlockNumber: 25997478
+technicalStack: other

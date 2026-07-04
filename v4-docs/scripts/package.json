@@ -1,0 +1,10 @@
+{
+  "name": "scripts",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@hyperlane-xyz/registry": "25.1.0",
+    "@hyperlane-xyz/sdk": "34.0.0"
+  },
+  "packageManager": "pnpm@11.1.3"
+}

@@ -1,0 +1,548 @@
+import { expect } from 'chai';
+import { ethers } from 'ethers';
+import { randomBytes } from 'ethers/lib/utils.js';
+import sinon from 'sinon';
+
+import {
+  CCIPHook,
+  CCIPHook__factory,
+  DefaultHook,
+  DefaultHook__factory,
+  DomainRoutingHook,
+  DomainRoutingHook__factory,
+  IPostDispatchHook,
+  IPostDispatchHook__factory,
+  InterchainGasPaymaster,
+  InterchainGasPaymaster__factory,
+  MerkleTreeHook,
+  MerkleTreeHook__factory,
+  OPStackHook,
+  OPStackHook__factory,
+  PausableHook,
+  PausableHook__factory,
+  ProtocolFee,
+  ProtocolFee__factory,
+  StorageGasOracle,
+  StorageGasOracle__factory,
+} from '@hyperlane-xyz/core';
+import { WithAddress } from '@hyperlane-xyz/utils';
+
+import { TestChainName, test1 } from '../consts/testChains.js';
+import { MultiProvider } from '../providers/MultiProvider.js';
+import { missingSelectorError, networkError } from '../test/errors.js';
+import { randomAddress } from '../test/testUtils.js';
+
+import { EvmHookReader } from './EvmHookReader.js';
+import {
+  CCIPHookConfig,
+  HookType,
+  IgpVersion,
+  MailboxDefaultHookConfig,
+  MerkleTreeHookConfig,
+  OnchainHookType,
+  OpStackHookConfig,
+  PausableHookConfig,
+  ProtocolFeeHookConfig,
+} from './types.js';
+
+describe('EvmHookReader', () => {
+  let evmHookReader: EvmHookReader;
+  let multiProvider: MultiProvider;
+  let sandbox: sinon.SinonSandbox;
+
+  beforeEach(() => {
+    sandbox = sinon.createSandbox();
+    multiProvider = MultiProvider.createTestMultiProvider();
+    evmHookReader = new EvmHookReader(multiProvider, TestChainName.test1);
+  });
+
+  afterEach(() => {
+    sandbox.restore();
+  });
+
+  it('should derive merkle tree config correctly', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+
+    // Mocking the connect method + returned what we need from contract object
+    const mockContract = {
+      hookType: sandbox.stub().resolves(OnchainHookType.MERKLE_TREE),
+      owner: sandbox.stub().resolves(mockOwner),
+    };
+    sandbox
+      .stub(MerkleTreeHook__factory, 'connect')
+      .returns(mockContract as unknown as MerkleTreeHook);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    const expectedConfig: WithAddress<MerkleTreeHookConfig> = {
+      address: mockAddress,
+      type: HookType.MERKLE_TREE,
+    };
+
+    // top-level method infers hook type
+    const hookConfig = await evmHookReader.deriveHookConfig(mockAddress);
+    expect(hookConfig).to.deep.equal(expectedConfig);
+
+    // should get same result if we call the specific method for the hook type
+    const config = await evmHookReader.deriveMerkleTreeConfig(mockAddress);
+    expect(config).to.deep.equal(hookConfig);
+  });
+
+  it('should derive protocol fee hook correctly', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+    const mockBeneficiary = randomAddress();
+
+    // Mocking the connect method + returned what we need from contract object
+    const mockContract = {
+      hookType: sandbox.stub().resolves(OnchainHookType.PROTOCOL_FEE),
+      owner: sandbox.stub().resolves(mockOwner),
+      MAX_PROTOCOL_FEE: sandbox.stub().resolves(ethers.BigNumber.from('1000')),
+      protocolFee: sandbox.stub().resolves(ethers.BigNumber.from('10')),
+      beneficiary: sandbox.stub().resolves(mockBeneficiary),
+    };
+    sandbox
+      .stub(ProtocolFee__factory, 'connect')
+      .returns(mockContract as unknown as ProtocolFee);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    const expectedConfig: WithAddress<ProtocolFeeHookConfig> = {
+      owner: mockOwner,
+      address: mockAddress,
+      type: HookType.PROTOCOL_FEE,
+      maxProtocolFee: '1000',
+      protocolFee: '10',
+      beneficiary: mockBeneficiary,
+    };
+
+    // top-level method infers hook type
+    const hookConfig = await evmHookReader.deriveHookConfig(mockAddress);
+    expect(hookConfig).to.deep.equal(expectedConfig);
+
+    // should get same result if we call the specific method for the hook type
+    const config = await evmHookReader.deriveProtocolFeeConfig(mockAddress);
+    expect(config).to.deep.equal(hookConfig);
+  });
+
+  it('should derive pausable config correctly', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+    const mockPaused = randomBytes(1)[0] % 2 === 0;
+
+    // Mocking the connect method + returned what we need from contract object
+    const mockContract = {
+      hookType: sandbox.stub().resolves(OnchainHookType.PAUSABLE),
+      owner: sandbox.stub().resolves(mockOwner),
+      paused: sandbox.stub().resolves(mockPaused),
+    };
+    sandbox
+      .stub(PausableHook__factory, 'connect')
+      .returns(mockContract as unknown as PausableHook);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    const expectedConfig: WithAddress<PausableHookConfig> = {
+      owner: mockOwner,
+      paused: mockPaused,
+      address: mockAddress,
+      type: HookType.PAUSABLE,
+    };
+
+    // top-level method infers hook type
+    const hookConfig = await evmHookReader.deriveHookConfig(mockAddress);
+    expect(hookConfig).to.deep.equal(expectedConfig);
+
+    // should get same result if we call the specific method for the hook type
+    const config = await evmHookReader.derivePausableConfig(mockAddress);
+    expect(config).to.deep.equal(hookConfig);
+  });
+
+  it('should derive mailbox default hook config correctly', async () => {
+    const mockAddress = randomAddress();
+    const mockMailbox = randomAddress();
+
+    // Mocking the connect method + returned what we need from contract object
+    const mockContract = {
+      hookType: sandbox.stub().resolves(OnchainHookType.MAILBOX_DEFAULT_HOOK),
+      mailbox: sandbox.stub().resolves(mockMailbox),
+    };
+    sandbox
+      .stub(DefaultHook__factory, 'connect')
+      .returns(mockContract as unknown as DefaultHook);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    const expectedConfig: WithAddress<MailboxDefaultHookConfig> = {
+      address: mockAddress,
+      type: HookType.MAILBOX_DEFAULT,
+    };
+
+    // top-level method infers hook type
+    const hookConfig = await evmHookReader.deriveHookConfig(mockAddress);
+    expect(hookConfig).to.deep.equal(expectedConfig);
+
+    // should get same result if we call the specific method for the hook type
+    const config =
+      await evmHookReader.deriveMailboxDefaultHookConfig(mockAddress);
+    expect(config).to.deep.equal(hookConfig);
+  });
+
+  it('should derive op stack config correctly', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+    const l1Messenger = randomAddress();
+
+    // Mocking the connect method + returned what we need from contract object
+    const mockContract = {
+      hookType: sandbox.stub().resolves(OnchainHookType.ID_AUTH_ISM),
+      owner: sandbox.stub().resolves(mockOwner),
+      l1Messenger: sandbox.stub().resolves(l1Messenger),
+      destinationDomain: sandbox.stub().resolves(test1.domainId),
+    };
+    sandbox
+      .stub(OPStackHook__factory, 'connect')
+      .returns(mockContract as unknown as OPStackHook);
+    sandbox.stub(CCIPHook__factory, 'connect').returns({
+      ccipDestination: sandbox.stub().rejects(missingSelectorError()),
+    } as unknown as CCIPHook);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    const expectedConfig: WithAddress<OpStackHookConfig> = {
+      owner: mockOwner,
+      address: mockAddress,
+      type: HookType.OP_STACK,
+      nativeBridge: l1Messenger,
+      destinationChain: TestChainName.test1,
+    };
+
+    // top-level method infers hook type
+    const hookConfig = await evmHookReader.deriveHookConfig(mockAddress);
+    expect(hookConfig).to.deep.equal(expectedConfig);
+
+    // should get same result if we call the specific method for the hook type
+    const config = await evmHookReader.deriveOpStackConfig(mockAddress);
+    expect(config).to.deep.equal(hookConfig);
+  });
+
+  it('should derive CCIPHook configuration correctly', async () => {
+    const ccipHookAddress = randomAddress();
+    const destinationDomain = test1.domainId;
+    const ism = randomAddress();
+
+    // Mock the CCIPHook contract
+    const mockContract = {
+      hookType: sandbox.stub().resolves(OnchainHookType.ID_AUTH_ISM),
+      destinationDomain: sandbox.stub().resolves(destinationDomain),
+      ism: sandbox.stub().resolves(ism),
+    };
+
+    sandbox
+      .stub(CCIPHook__factory, 'connect')
+      .returns(mockContract as unknown as CCIPHook);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    const config = await evmHookReader.deriveCcipConfig(ccipHookAddress);
+
+    const expectedConfig: WithAddress<CCIPHookConfig> = {
+      address: ccipHookAddress,
+      type: HookType.CCIP,
+      destinationChain: TestChainName.test1,
+    };
+
+    expect(config).to.deep.equal(expectedConfig);
+  });
+
+  it('should not treat transient ID_AUTH hook probe failures as missing methods', async () => {
+    const mockAddress = randomAddress();
+    const transientError = networkError();
+
+    sandbox.stub(CCIPHook__factory, 'connect').returns({
+      ccipDestination: sandbox.stub().rejects(transientError),
+    } as unknown as CCIPHook);
+
+    let thrown: unknown;
+    try {
+      await evmHookReader.deriveIdAuthIsmConfig(mockAddress);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).to.equal(transientError);
+  });
+
+  it('should not drop IGP quote signers on transient probe failures', async () => {
+    const mockAddress = randomAddress();
+    const transientError = networkError();
+
+    sandbox.stub(InterchainGasPaymaster__factory, 'connect').returns({
+      hookType: sandbox
+        .stub()
+        .resolves(OnchainHookType.INTERCHAIN_GAS_PAYMASTER),
+      owner: sandbox.stub().resolves(randomAddress()),
+      beneficiary: sandbox.stub().resolves(randomAddress()),
+      quoteSigners: sandbox.stub().rejects(transientError),
+    } as unknown as InterchainGasPaymaster);
+
+    let thrown: unknown;
+    try {
+      await evmHookReader.deriveIgpConfig(mockAddress);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).to.equal(transientError);
+  });
+
+  it('should not stamp IGP as legacy on empty provider responses', async () => {
+    const mockAddress = randomAddress();
+    const emptyProviderResponse = new Error('Invalid response from provider');
+
+    sandbox.stub(InterchainGasPaymaster__factory, 'connect').returns({
+      hookType: sandbox
+        .stub()
+        .resolves(OnchainHookType.INTERCHAIN_GAS_PAYMASTER),
+      owner: sandbox.stub().resolves(randomAddress()),
+      beneficiary: sandbox.stub().resolves(randomAddress()),
+      quoteSigners: sandbox.stub().rejects(emptyProviderResponse),
+    } as unknown as InterchainGasPaymaster);
+
+    let thrown: unknown;
+    try {
+      await evmHookReader.deriveIgpConfig(mockAddress);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).to.equal(emptyProviderResponse);
+  });
+
+  it('should still derive IGP config when a domain is unsupported', async () => {
+    const mockAddress = randomAddress();
+    const owner = randomAddress();
+    const beneficiary = randomAddress();
+    const domainId = test1.domainId;
+
+    sandbox.stub(evmHookReader, 'possibleDomainIds').returns([domainId]);
+    sandbox.stub(InterchainGasPaymaster__factory, 'connect').returns({
+      hookType: sandbox
+        .stub()
+        .resolves(OnchainHookType.INTERCHAIN_GAS_PAYMASTER),
+      owner: sandbox.stub().resolves(owner),
+      beneficiary: sandbox.stub().resolves(beneficiary),
+      quoteSigners: sandbox.stub().rejects(missingSelectorError()),
+      getExchangeRateAndGasPrice: sandbox
+        .stub()
+        .rejects(
+          new Error(`Configured IGP doesn't support domain ${domainId}`),
+        ),
+    } as unknown as InterchainGasPaymaster);
+
+    const config = await evmHookReader.deriveIgpConfig(mockAddress);
+
+    expect(config).to.deep.equal({
+      owner,
+      address: mockAddress,
+      type: HookType.INTERCHAIN_GAS_PAYMASTER,
+      beneficiary,
+      igpVersion: IgpVersion.Legacy,
+      oracleKey: owner,
+      overhead: {},
+      oracleConfig: {},
+    });
+  });
+
+  it('should not drop routing hook domains on transient read failures', async () => {
+    const mockAddress = randomAddress();
+    const transientError = networkError();
+
+    sandbox.stub(evmHookReader, 'possibleDomainIds').returns([test1.domainId]);
+    sandbox.stub(DomainRoutingHook__factory, 'connect').returns({
+      hookType: sandbox.stub().resolves(OnchainHookType.ROUTING),
+      owner: sandbox.stub().resolves(randomAddress()),
+      hooks: sandbox.stub().rejects(transientError),
+    } as unknown as DomainRoutingHook);
+
+    let thrown: unknown;
+    try {
+      await evmHookReader.deriveDomainRoutingConfig(mockAddress);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).to.equal(transientError);
+  });
+
+  it('should throw if derivation fails', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+
+    // Mocking the connect method + returned what we need from contract object
+    const mockContract = {
+      // No type
+      owner: sandbox.stub().resolves(mockOwner),
+    };
+    sandbox
+      .stub(MerkleTreeHook__factory, 'connect')
+      .returns(mockContract as unknown as MerkleTreeHook);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockContract as unknown as IPostDispatchHook);
+
+    // top-level method infers hook type
+    try {
+      await evmHookReader.deriveHookConfig(mockAddress);
+    } catch (e: any) {
+      expect(e.toString()).to.contain(
+        `Failed to derive undefined hook (${mockAddress}):`,
+      );
+    }
+  });
+
+  it('should derive IGP config with tokenOracleConfig', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+    const mockBeneficiary = randomAddress();
+    const mockOracleAddress = randomAddress();
+    const feeToken = randomAddress();
+
+    const mockIgp = {
+      hookType: sandbox
+        .stub()
+        .resolves(OnchainHookType.INTERCHAIN_GAS_PAYMASTER),
+      owner: sandbox.stub().resolves(mockOwner),
+      beneficiary: sandbox.stub().resolves(mockBeneficiary),
+      quoteSigners: sandbox.stub().rejects(missingSelectorError()),
+      getExchangeRateAndGasPrice: sandbox
+        .stub()
+        .callsFake((domainId: number) =>
+          Promise.reject(
+            new Error(`Configured IGP doesn't support domain ${domainId}`),
+          ),
+        ),
+      destinationGasLimit: sandbox.stub().resolves(ethers.BigNumber.from(0)),
+      destinationGasConfigs: sandbox.stub().resolves({
+        gasOracle: mockOracleAddress,
+        gasOverhead: ethers.BigNumber.from(0),
+      }),
+      tokenGasOracles: sandbox.stub(),
+    };
+
+    // tokenGasOracles returns zero for all domains except when feeToken matches
+    mockIgp.tokenGasOracles.resolves(ethers.constants.AddressZero);
+    // No configured domains for native oracle
+    mockIgp.getExchangeRateAndGasPrice.callsFake((domainId: number) =>
+      Promise.reject(
+        new Error(`Configured IGP doesn't support domain ${domainId}`),
+      ),
+    );
+
+    sandbox
+      .stub(InterchainGasPaymaster__factory, 'connect')
+      .returns(mockIgp as unknown as InterchainGasPaymaster);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockIgp as unknown as IPostDispatchHook);
+
+    const mockOracle = {
+      owner: sandbox.stub().resolves(mockOwner),
+      remoteGasData: sandbox.stub().resolves({
+        tokenExchangeRate: ethers.BigNumber.from('15000000000'),
+        gasPrice: ethers.BigNumber.from('500000000'),
+      }),
+    };
+    sandbox
+      .stub(StorageGasOracle__factory, 'connect')
+      .returns(mockOracle as unknown as StorageGasOracle);
+
+    // No fee tokens provided - should not have tokenOracleConfig
+    const configNoTokens = await evmHookReader.deriveIgpConfig(mockAddress);
+    expect(configNoTokens.tokenOracleConfig).to.be.undefined;
+
+    // With fee tokens but all return zero address - should be undefined
+    const configZeroOracle = await evmHookReader.deriveIgpConfig(mockAddress, [
+      feeToken,
+    ]);
+    expect(configZeroOracle.tokenOracleConfig).to.be.undefined;
+  });
+
+  it('should populate tokenOracleConfig when tokenGasOracles returns non-zero oracle', async () => {
+    const mockAddress = randomAddress();
+    const mockOwner = randomAddress();
+    const mockBeneficiary = randomAddress();
+    const mockOracleAddress = randomAddress();
+    const feeToken = randomAddress();
+    const domainId = test1.domainId;
+
+    sandbox.stub(evmHookReader, 'possibleDomainIds').returns([domainId]);
+
+    const mockIgp = {
+      hookType: sandbox
+        .stub()
+        .resolves(OnchainHookType.INTERCHAIN_GAS_PAYMASTER),
+      owner: sandbox.stub().resolves(mockOwner),
+      beneficiary: sandbox.stub().resolves(mockBeneficiary),
+      quoteSigners: sandbox.stub().rejects(missingSelectorError()),
+      getExchangeRateAndGasPrice: sandbox
+        .stub()
+        .rejects(
+          new Error(`Configured IGP doesn't support domain ${domainId}`),
+        ),
+      destinationGasLimit: sandbox.stub().resolves(ethers.BigNumber.from(0)),
+      destinationGasConfigs: sandbox.stub().resolves({
+        gasOracle: mockOracleAddress,
+        gasOverhead: ethers.BigNumber.from(0),
+      }),
+      tokenGasOracles: sandbox.stub().resolves(mockOracleAddress), // non-zero oracle for all calls
+    };
+
+    sandbox
+      .stub(InterchainGasPaymaster__factory, 'connect')
+      .returns(mockIgp as unknown as InterchainGasPaymaster);
+    sandbox
+      .stub(IPostDispatchHook__factory, 'connect')
+      .returns(mockIgp as unknown as IPostDispatchHook);
+
+    const mockOracle = {
+      owner: sandbox.stub().resolves(mockOwner),
+      remoteGasData: sandbox.stub().resolves({
+        tokenExchangeRate: ethers.BigNumber.from('15000000000'),
+        gasPrice: ethers.BigNumber.from('500000000'),
+      }),
+    };
+    sandbox
+      .stub(StorageGasOracle__factory, 'connect')
+      .returns(mockOracle as unknown as StorageGasOracle);
+
+    const config = await evmHookReader.deriveIgpConfig(mockAddress, [feeToken]);
+
+    expect(mockOracle.remoteGasData.calledOnce).to.be.true;
+    expect(config.tokenOracleConfig).to.deep.equal({
+      [feeToken]: {
+        [test1.name]: {
+          tokenExchangeRate: '15000000000',
+          gasPrice: '500000000',
+          tokenDecimals: test1.nativeToken?.decimals,
+        },
+      },
+    });
+  });
+
+  /*
+    Testing for more nested hook types can be done manually by reading from existing contracts onchain.
+    Examples of nested hook types include:
+    - Aggregation
+    - Domain Routing
+    - Fallback Domain Routing
+    - Interchain Gas Paymaster
+  */
+});

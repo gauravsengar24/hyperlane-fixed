@@ -1,0 +1,33 @@
+environment: mainnet
+
+# General deployment configuration
+image:
+  repository: ghcr.io/hyperlane-xyz/hyperlane-node-services
+  # Modify this tag to deploy a new revision.
+  # Images can be found here:
+  # https://github.com/orgs/hyperlane-xyz/packages/container/package/hyperlane-node-services
+  tag: 19a71a3-20260622-142404
+
+# In Google Cloud Secret Manager, all secrets need to have a certain prefix in order to be accessible by
+# the Cluster Secret Store. For testnet this prefix is "hyperlane-testnet4"
+secrets:
+  prefix: 'hyperlane-mainnet3'
+
+ingress:
+  host: offchain-lookup.services.hyperlane.xyz
+  # This needs to be created/looked up in Google Cloud Console
+  staticIpName: offchain-lookup-server-mainnet
+
+env:
+  - name: ENABLED_MODULES
+    value: 'cctp,callCommitments'
+  - name: HYPERLANE_EXPLORER_URL
+    value: 'https://api.hyperlane.xyz/v1/graphql'
+  - name: CCTP_ATTESTATION_URL
+    value: 'https://iris-api.circle.com'
+  - name: SERVER_PORT
+    value: '3000'
+  - name: REGISTRY_URI
+    value: 'https://github.com/hyperlane-xyz/hyperlane-registry/tree/1901845dd6083c3a132c22f8d24731023a7f6504'
+  - name: SERVER_BASE_URL
+    value: 'https://offchain-lookup.services.hyperlane.xyz'

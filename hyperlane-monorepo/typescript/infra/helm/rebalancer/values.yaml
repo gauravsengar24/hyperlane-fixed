@@ -1,0 +1,18 @@
+image:
+  repository: ghcr.io/hyperlane-xyz/hyperlane-node-services
+  tag:
+serviceName: rebalancer
+warpRouteId: ''
+hyperlane:
+  runEnv: mainnet3
+  context: hyperlane
+  registryUri: ''
+  rebalancerConfig: ''
+  withMetrics: true
+  # Used for fetching private RPC secrets
+  chains: []
+  inventorySignerProtocols: []
+nameOverride: ''
+fullnameOverride: ''
+externalSecrets:
+  clusterSecretStore:

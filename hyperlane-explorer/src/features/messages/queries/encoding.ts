@@ -1,0 +1,89 @@
+import type { ChainMetadata } from '@hyperlane-xyz/sdk';
+import {
+  addressToByteHexString,
+  base58ToBuffer,
+  bufferToBase58,
+  bytesToProtocolAddress,
+  ensure0x,
+  isAddress,
+  isAddressEvm,
+  isAddressStarknet,
+  isValidTransactionHash,
+  isValidTransactionHashCosmos,
+  isValidTransactionHashEvm,
+  isValidTransactionHashSealevel,
+  ProtocolType,
+  strip0x,
+} from '@hyperlane-xyz/utils';
+
+export function stringToPostgresBytea(hexString: string): string {
+  const trimmed = strip0x(hexString).toLowerCase();
+  const prefix = `\\x`;
+  return `${prefix}${trimmed}`;
+}
+
+export function postgresByteaToString(byteString: string): string {
+  if (!byteString || byteString.length < 4) throw new Error('Invalid byte string');
+  return ensure0x(byteString.substring(2));
+}
+
+export function addressToPostgresBytea(address: Address): string {
+  const hexString =
+    isAddressEvm(address) || isAddressStarknet(address) ? address : addressToByteHexString(address);
+  return stringToPostgresBytea(hexString);
+}
+
+export function postgresByteaToAddress(
+  byteString: string,
+  chainMetadata: ChainMetadata | null | undefined,
+): Address {
+  const hexString = postgresByteaToString(byteString);
+  if (!chainMetadata) return hexString;
+  const addressBytes = Buffer.from(strip0x(hexString), 'hex');
+  // Scraper occasionally records all-zero bytes for tx senders/recipients on
+  // some non-EVM chains (observed on paradex mainnet). bytesToProtocolAddress
+  // asserts on empty/all-zero input, which would otherwise fail the entire
+  // message parse and surface "Message not found".
+  if (!addressBytes.length || addressBytes.every((b) => b === 0)) return hexString;
+  return bytesToProtocolAddress(addressBytes, chainMetadata.protocol, chainMetadata.bech32Prefix);
+}
+
+export function postgresByteaToTxHash(
+  byteString: string,
+  chainMetadata: ChainMetadata | null | undefined,
+): string {
+  const hexString = postgresByteaToString(byteString);
+  // Return hex string for protocols other than Sealevel
+  if (chainMetadata?.protocol !== ProtocolType.Sealevel) return hexString;
+  const bytes = Buffer.from(strip0x(hexString), 'hex');
+  return bufferToBase58(bytes);
+}
+
+export function searchValueToPostgresBytea(input: string): string | undefined {
+  if (!input) return undefined;
+  try {
+    if (isAddress(input)) {
+      return addressToPostgresBytea(input);
+    }
+    if (isValidTransactionHashEvm(input) || isValidTransactionHashCosmos(input)) {
+      return stringToPostgresBytea(input);
+    }
+    if (isValidTransactionHashSealevel(input)) {
+      const bytes = base58ToBuffer(input);
+      return stringToPostgresBytea(bytes.toString('hex'));
+    }
+    return undefined;
+  } catch {
+    // Search input couldn't be decoded and recoded properly
+    return undefined;
+  }
+}
+
+/**
+ * Determines if a string could be a valid transaction hash across any supported blockchain protocol
+ * This is used in `buildSearchWhereClauses` to determine if the search input is a transaction hash
+ */
+export function isPotentiallyTransactionHash(input: string): boolean {
+  if (!input) return false;
+  return Object.values(ProtocolType).some((protocol) => isValidTransactionHash(input, protocol));
+}

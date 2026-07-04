@@ -1,0 +1,34 @@
+{
+  "cyber": [
+    {
+      "address": "0x2c61Cda929e4e2174cb10cd8e2724A9ceaD62E67",
+      "constructorArguments": "",
+      "isProxy": false,
+      "name": "TestRecipient"
+    }
+  ],
+  "lisk": [
+    {
+      "address": "0x2c61Cda929e4e2174cb10cd8e2724A9ceaD62E67",
+      "constructorArguments": "",
+      "isProxy": false,
+      "name": "TestRecipient"
+    }
+  ],
+  "metis": [
+    {
+      "address": "0x2c61Cda929e4e2174cb10cd8e2724A9ceaD62E67",
+      "constructorArguments": "",
+      "isProxy": false,
+      "name": "TestRecipient"
+    }
+  ],
+  "xai": [
+    {
+      "address": "0x2c61Cda929e4e2174cb10cd8e2724A9ceaD62E67",
+      "constructorArguments": "",
+      "isProxy": false,
+      "name": "TestRecipient"
+    }
+  ]
+}
